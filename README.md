@@ -1,56 +1,150 @@
-# WeTalk
+<p align="center">
+  <img src="apps/web/public/logo.png" width="104" alt="WeTalk">
+</p>
 
-## Présentation du projet
+<h1 align="center">WeTalk</h1>
 
-Le projet WeTalk vise à développer un réseau social léger et réactif, inspiré de Twitter/X, mais optimisé pour des environnements à faibles ressources. L’objectif est de concevoir une application qui permet de publier des messages courts, d’interagir avec les autres utilisateurs, et de maintenir une expérience utilisateur rapide et fluide.
+<p align="center">
+  <b>Un réseau social léger pour des posts courts.</b><br>
+  Publiez en 280 caractères, suivez d'autres utilisateurs et demandez à l'assistant IA ce que vous avez manqué. L'assistant tourne sur votre propre serveur.
+</p>
 
-L’équipe utilisera des technologies modernes pour garantir la robustesse et la scalabilité de l’application. Le back-end sera développé en Node.js avec le framework Express, gérant les requêtes via une API RESTful. Pour l'authentification et la gestion des sessions utilisateurs, nous mettrons en œuvre des JWT (JSON Web Tokens), assurant ainsi la sécurité des échanges. Le front-end sera construit en React, avec une approche mobile-first, garantissant une interface réactive et intuitive, adaptée à tous les formats d'écran.
+<p align="center">
+  <a href="https://github.com/WeTalk-com/WeTalk/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/WeTalk-com/WeTalk/ci.yml?branch=main&style=flat-square&label=CI" alt="CI"></a>
+  <img src="https://img.shields.io/badge/Next.js-React-0A0A0A?style=flat-square" alt="Next.js et React">
+  <img src="https://img.shields.io/badge/Node.js-Express-339933?style=flat-square" alt="Node.js et Express">
+  <img src="https://img.shields.io/badge/Docker-ready-2496ED?style=flat-square" alt="Prêt pour Docker">
+  <img src="https://img.shields.io/badge/AI-local%20LLM-F7931E?style=flat-square" alt="IA locale">
+  <img src="https://img.shields.io/badge/MCP-ready-6366F1?style=flat-square" alt="Compatible MCP">
+</p>
 
-Pour simplifier le déploiement et la gestion des environnements de développement, nous utiliserons Docker pour containeriser les services. Cette approche garantit une mise en production rapide, portable et fiable tout en facilitant la gestion des dépendances.
+<p align="center">
+  <b>Français</b> · <a href="README.en.md">English</a>
+</p>
+
+<p align="center">
+  <a href="#fonctionnalités">Fonctionnalités</a> •
+  <a href="#wetalk-ai">IA</a> •
+  <a href="#démarrer">Démarrer</a> •
+  <a href="#architecture">Architecture</a> •
+  <a href="#sécurité-et-confidentialité">Sécurité</a>
+</p>
+
+## Fonctionnalités
+
+### Posts courts
+Un post contient au maximum 280 caractères. Ajoutez des tags pour classer vos posts par thème.
+
+### Fil chronologique
+Votre fil affiche les posts des personnes que vous suivez, du plus récent au plus ancien. Aucun algorithme de classement ne choisit ce que vous voyez.
+
+### Commentaires et réponses
+Likez un post, commentez-le ou répondez à un commentaire. Chaque réponse s'affiche sous le commentaire auquel elle répond.
+
+### Notifications
+WeTalk vous notifie de l'activité sur votre compte. Un compteur indique le nombre de notifications non lues.
+
+### Et aussi
+
+- Votre profil affiche votre nom, une courte bio, votre photo de profil et tous vos posts.
+- La recherche d'utilisateurs trouve d'autres comptes.
+- Vous pouvez choisir entre un thème clair et un thème sombre.
+- L'interface est disponible en français et en anglais.
+- La mise en page est pensée d'abord pour le téléphone et s'adapte aux écrans d'ordinateur.
+
+## WeTalk AI
+
+WeTalk a un assistant qui peut agir sur votre compte. Tapez une demande dans le chat, et l'assistant l'exécute.
+
+- **"Qu'est-ce que j'ai raté ?"** L'assistant lit vos notifications non lues et votre fil, puis rédige un court résumé.
+- **"Publie ça pour moi."** L'assistant publie le post sur votre compte.
+- **"Trouve quelqu'un qui..."** L'assistant cherche parmi les utilisateurs de WeTalk.
+
+L'assistant tourne sur un modèle local via Ollama. Vos conversations restent sur votre serveur. Chaque utilisateur a son propre historique de chat.
+
+<details>
+<summary>Comment ça marche</summary>
+
+- **Modèle.** WeTalk utilise `qwen3:4b` avec [Ollama](https://ollama.com) par défaut. Modifiez `AGENT_MODEL` dans `.env` pour le changer. Sur un portable ou une machine sans GPU, utilisez `qwen3:1.7b`.
+- **Documents.** Au démarrage, le service agent indexe les fichiers `docs/*.txt` dans ChromaDB, pour que l'assistant puisse répondre à partir de leur contenu. Le code est dans `apps/agent/rag/`.
+- **Boucle de l'agent.** `apps/agent/agent.py` exécute une boucle ReAct. Le modèle choisit un outil, l'agent l'exécute, puis le modèle lit le résultat. Tous les utilisateurs partagent un seul `AgentRuntime`, qui contient la connexion MCP, le catalogue d'outils et le client du modèle. Chaque utilisateur a une `Conversation` qui garde ses 10 derniers messages. Plusieurs utilisateurs peuvent discuter en même temps.
+- **Outils.** `apps/agent/mcp-server/server.py` est un serveur [MCP](https://modelcontextprotocol.io). Il appelle la gateway avec le JWT de l'utilisateur. Le code ajoute le JWT à chaque appel, et le modèle ne le voit jamais.
+
+| Outil | Ce qu'il fait |
+| :--- | :--- |
+| `create_post(text)` | Publie un post avec `POST /posts` |
+| `get_my_briefing()` | Résume les notifications non lues et le fil |
+| `search_users(query)` | Recherche des utilisateurs avec `/users?search=` |
+
+`POST /api/chat` exige un JWT valide, envoyé dans le cookie `wetalk_session` ou dans un header Bearer. Les sessions inactives expirent après un délai fixé. Quand la limite de sessions est atteinte, l'agent supprime d'abord la session utilisée le moins récemment.
+
+</details>
+
+## Démarrer
+
+WeTalk tourne dans Docker. Il vous faut [Docker Desktop](https://www.docker.com/products/docker-desktop/), ou Docker Engine avec Compose.
+
+```bash
+cp .env.example .env    # puis renseignez vos secrets
+./run.sh                # Windows : .\run.ps1
+```
+
+Le script construit et démarre tous les services, puis télécharge le modèle IA. Une fois le script terminé, ouvrez http://localhost.
+
+<details>
+<summary>Commandes utiles</summary>
+
+```bash
+# Démarrer manuellement
+docker compose up --build -d
+
+# Télécharger le modèle IA (une seule fois)
+docker compose exec ollama ollama pull qwen3:4b
+
+# Discuter avec l'assistant depuis le terminal
+docker compose exec -it agent python -m agent.agent
+
+# Réindexer les documents de l'assistant après modification de docs/*.txt
+docker compose exec agent python -m agent.rag.ingest
+
+# Hot-reload du code de l'agent en développement
+docker compose watch
+```
+
+</details>
 
 ## Architecture
 
-L'application sera composée de plusieurs microservices interconnectés, chacun ayant une responsabilité distincte. Le schéma ci-dessous représente une base pour vous aider dans le lancement de votre projet. Si vous jugez nécessaire de retirer ou d'ajouter des services, cela est possible, mais attention à votre charge de travail.
+WeTalk est découpé en microservices derrière une seule gateway. Chaque service a sa propre base de données, ce qui permet de mettre à jour ou de faire monter en charge un service sans toucher aux autres.
 
-![Image de l'architecture cible](img_archi.png)
+WeTalk utilise Next.js, React, Tailwind CSS, Node.js, Express, PostgreSQL, MongoDB, Redis, Docker, Ollama et ChromaDB.
 
-Description de l'image :
+<details>
+<summary>Schéma et services</summary>
 
-1. La couche Client (Front-end) : Les utilisateurs (User, Moderator, Administrator) accèdent à l'application via des appareils (PC, mobile) qui communiquent avec une interface unique développée en Next.js.
-
-2. La couche Serveur (Back-end) : Les requêtes du Front passent d'abord par une API Gateway, qui sert de point d'entrée unique et redirige le trafic vers 4 microservices indépendants :
-- User Service (Gestion des utilisateurs)
-- Post Service (Gestion des publications)
-- Auth Service (Gestion de l'authentification)
-- Notifications Service (Gestion et envoies des notifications)
-
-3. La couche Données (Database) : Chaque microservice possède sa propre base de données dédiée pour garantir l'indépendance du système :
-- PostgreSQL pour User Service et Auth Service.
-- MongoDB pour Post Service.
-
-### Schéma d'architecture (Mermaid)
+![Architecture](img_archi.png)
 
 ```mermaid
 flowchart TB
-    subgraph Client["🖥️ Couche Client (Front-end)"]
+    subgraph Client["Client"]
         direction LR
-        U["👤 User"]
-        M["🛡️ Moderator"]
-        A["⚙️ Administrator"]
+        U["Utilisateur"]
+        M["Modérateur"]
+        A["Administrateur"]
         FE["Next.js / React<br/>(Mobile-first, Responsive)"]
         U --> FE
         M --> FE
         A --> FE
     end
 
-    subgraph Server["⚙️ Couche Serveur (Back-end)"]
-        GW["API Gateway<br/>(Point d'entrée unique · JWT · CORS)"]
+    subgraph Server["Serveur"]
+        GW["API Gateway<br/>(Point d'entrée unique · Nginx)"]
 
         subgraph Services["Microservices (Node.js / Express)"]
             direction LR
             AUTH["Auth Service<br/>(Authentification JWT)"]
-            USER["User Service<br/>(Gestion utilisateurs)"]
-            POST["Post Service<br/>(Publications, likes, commentaires, tags)"]
+            USER["User Service<br/>(Profils, abonnés)"]
+            POST["Post Service<br/>(Posts, likes, commentaires, tags)"]
         end
 
         GW --> AUTH
@@ -58,7 +152,7 @@ flowchart TB
         GW --> POST
     end
 
-    subgraph Data["🗄️ Couche Données (Database)"]
+    subgraph Data["Données"]
         direction LR
         PG_AUTH[("PostgreSQL<br/>Auth DB")]
         PG_USER[("PostgreSQL<br/>User DB")]
@@ -72,208 +166,25 @@ flowchart TB
     POST -->|Mongoose| MG_POST
 ```
 
-> Conteneurisation : chaque service (front, gateway, microservices, bases de données) tourne dans son propre conteneur **Docker**, orchestré via `docker-compose`.
+| Service | Rôle |
+| :--- | :--- |
+| Gateway | Serveur Nginx qui redirige chaque requête vers le bon service |
+| Auth | Inscription, connexion, sessions |
+| Users | Profils, recherche, abonnés |
+| Posts | Posts, likes, commentaires, tags, fil |
+| Notifications | Notifications d'activité |
+| Messages | Messagerie privée |
+| Media | Envoi d'images |
+| Agent | Assistant IA, avec FastAPI, Ollama et ChromaDB |
 
-## Technologies à utiliser
+Chaque composant tourne dans son propre conteneur Docker. `docker-compose` démarre les conteneurs et les relie entre eux.
 
-### Back-end (Node.js & Express) :
+</details>
 
-#### Technologies utilisées :
+<details>
+<summary>Documentation de l'API (Swagger)</summary>
 
-- Node.js
-- Express.js
-- JWT (JSON Web Tokens)
-- MongoDB
-- Mongoose
-- Sequelize
-- PostgreSQL
-
-#### Sécurisation :
-
-- Authentification JWT
-- Gestion des erreurs
-- CORS (Cross-Origin Resource Sharing)
-
-#### Performance :
-
-- Docker
-
-### Front-end (React & Next.js) :
-
-#### Technologies utilisées :
-
-- React.js
-- Next.js
-- Tailwind CSS
-- Axios
-- React Router
-
-#### Réactivité et UX/UI :
-
-- Mobile-first
-- Responsive
-- Gestion des erreurs UI
-
-#### Gestion des sessions :
-
-- Stockage des JWT
-- Redirection après authentification
-
-## Fonctionnalités attendu
-
-### Gestion des Comptes & Profils
-- [ ] **Fx1. Création de comptes utilisateurs avec validation**
-  *En tant que* visiteur, *je veux* créer un compte utilisateur *afin de* pouvoir accéder aux fonctionnalités de la plateforme.
-- [ ] **Fx2. Authentification sécurisée**
-  *En tant qu'*utilisateur, *je veux* pouvoir me connecter de manière sécurisée *pour* protéger mes informations personnelles.
-- [ ] **Fx10. Profil utilisateur avec informations de base**
-  *En tant qu'*utilisateur, *je veux* une page de profil affichant mon nom, ma biographie courte et ma photo de profil *pour* me présenter aux autres.
-- [ ] **Fx4. Affichage des messages sur le profil**
-  *En tant qu'*utilisateur, *je veux* voir tous mes messages affichés sur mon profil *afin de* les consulter ou les modifier.
-- [ ] **Fx11. Liste des messages publiés par l'utilisateur sur le profil**
-  *En tant qu'*utilisateur, *je veux* voir la liste de mes messages publiés sur ma page de profil.
-
-### Publications & Interactions
-- [ ] **Fx3. Publication de messages courts**
-  *En tant qu'*utilisateur, *je veux* publier des messages courts (ex. : 280 caractères) *pour* partager mes idées avec mes abonnés.
-- [ ] **Fx5. Flux chronologique des messages des utilisateurs suivis**
-  *En tant qu'*utilisateur, *je veux* un fil d'actualités avec les messages des utilisateurs que je suis *pour* rester à jour avec leur contenu.
-- [ ] **Fx6. Liker un post**
-  *En tant qu'*utilisateur, *je veux* liker un post *pour* montrer mon appréciation.
-- [ ] **Fx7. Répondre à un post sous forme de commentaire**
-  *En tant qu'*utilisateur, *je veux* répondre à un post *pour* partager mes réactions ou avis.
-- [ ] **Fx8. Répondre à un commentaire sur un post**
-  *En tant qu'*utilisateur, *je veux* répondre à un commentaire sur un post *pour* participer à une discussion.
-- [ ] **Fx9. Suivre ou être suivi par d'autres utilisateurs**
-  *En tant qu'*utilisateur, *je veux* pouvoir suivre d'autres utilisateurs *pour* voir leur contenu dans mon fil d'actualités.
-
-### Navigation & Recherche
-- [ ] **Fx12. Ajout de tags aux messages**
-  *En tant qu'*utilisateur, *je veux* ajouter des tags à mes messages *pour* les catégoriser.
-- [ ] **Fx13. Recherche de posts via des tags**
-  *En tant qu'*utilisateur, *je veux* rechercher des messages via des tags *pour* trouver du contenu pertinent.
-
-### Expérience Utilisateur & Personnalisation
-- [ ] **Fx22. Interface multi-langues**
-  *En tant qu'*utilisateur, *je veux* choisir ma langue préférée *pour* utiliser l'application confortablement.
-- [ ] **Fx23. Thème personnalisé**
-  *En tant qu'*utilisateur, *je veux* personnaliser le thème de l'application *pour* améliorer mon expérience visuelle.
-
-## Matrice de permission
-
-| Fonctionnalité (Fx) | Visiteur | Utilisateur | Modérateur | Administrateur |
-| :--- | :---: | :---: | :---: | :---: |
-| **Fx1.** Création de comptes utilisateurs | ✅ | ❌ | ❌ | ✅ |
-| **Fx2.** Authentification sécurisée | ❌ | ✅ | ✅ | ✅ |
-| **Fx3.** Publication de messages courts | ❌ | ✅ | ✅ | ✅ |
-| **Fx4.** Affichage des messages sur le profil | ❌ | ✅ *(Sien uniquement)* | ✅ | ✅ |
-| **Fx5.** Flux chronologique des messages | ❌ | ✅ | ✅ | ✅ |
-| **Fx6.** Liker un post | ❌ | ✅ | ✅ | ✅ |
-| **Fx7.** Répondre à un post sous forme de commentaire | ❌ | ✅ | ✅ | ✅ |
-| **Fx8.** Répondre à un commentaire sur un post | ❌ | ✅ | ✅ | ✅ |
-| **Fx9.** Suivre ou être suivi par d'autres utilisateurs | ❌ | ✅ | ✅ | ✅ |
-| **Fx10.** Profil utilisateur avec informations de base | ❌ | ✅ | ✅ | ✅ |
-| **Fx11.** Liste des messages publiés sur le profil | ❌ | ✅ | ✅ | ✅ |
-| **Fx12.** Ajout de tags aux messages | ❌ | ✅ | ✅ | ✅ |
-| **Fx13.** Recherche de posts via des tags | ❌ | ✅ | ✅ | ✅ |
-| **Fx14.** Notifications pour les mentions | ❌ | ✅ | ✅ *(Modération)* | ✅ *(Admin)* |
-| **Fx15.** Notifications pour les likes | ❌ | ✅ | ❌ | ❌ |
-| **Fx16.** Notifications pour les nouveaux followers | ❌ | ✅ | ❌ | ❌ |
-| **Fx17.** Système de messages privés entre utilisateurs | ❌ | ✅ | ✅ | ✅ |
-| **Fx18.** Ajout d’images aux messages | ❌ | ✅ | ✅ | ✅ |
-| **Fx19.** Ajout de vidéos aux messages | ❌ | ✅ | ✅ | ✅ |
-| **Fx20.** Signalement de contenu inapproprié | ❌ | ✅ | ✅ | ✅ |
-| **Fx21.** Suspension ou bannissement des utilisateurs | ❌ | ❌ | ✅ | ✅ |
-| **Fx22.** Interface multi-langues | ❌ | ✅ | ✅ | ✅ |
-| **Fx23.** Thème personnalisé | ✅ | ✅ | ✅ | ✅ |
-
-## Endpoints API — état d'intégration front
-
-### Auth (`lib/api/auth.ts`)
-
-| Méthode | Endpoint | Fonction front | Intégré |
-| :--- | :--- | :--- | :---: |
-| POST | `/auth/register` | `register` | ✅ Oui |
-| POST | `/auth/login` | `login` | ✅ Oui |
-| POST | `/auth/logout` | `logout` | ✅ Oui |
-| GET | `/auth/me` | `me` | ✅ Oui |
-
-### Users (`lib/api/users.ts`)
-
-| Méthode | Endpoint | Fonction front | Intégré |
-| :--- | :--- | :--- | :---: |
-| GET | `/users/me` | `getCurrentUser` / `getProfile` | ✅ Oui |
-| GET | `/users/:handle` | `getUserProfile` | ✅ Oui |
-| PATCH | `/users/me` | `updateProfile` | ✅ Oui |
-| DELETE | `/users/me` | `deleteAccount` | ✅ Oui |
-| GET | `/users?search=` | `searchUsers` | ✅ Oui |
-| GET | `/users/:id/followers` | `getFollowers` | ✅ Oui |
-| GET | `/users/:id/following` | `getFollowingList` | ✅ Oui |
-| GET | `/users/:id/following/ids` | `getFollowingIds` | ✅ Oui |
-| POST | `/users/:id/follow` | `followUser` | ✅ Oui |
-| DELETE | `/users/:id/follow` | `unfollowUser` | ✅ Oui |
-
-### Posts & commentaires (`lib/api/posts.ts`)
-
-| Méthode | Endpoint | Fonction front | Intégré |
-| :--- | :--- | :--- | :---: |
-| GET | `/posts` | `getPosts` | ✅ Oui |
-| GET | `/posts?authorId=` | `getPostsByAuthor` | ✅ Oui |
-| GET | `/posts/feed` | `getFeed` | ✅ Oui |
-| GET | `/posts/:id` | `getPost` | ✅ Oui |
-| POST | `/posts` | `createPost` | ✅ Oui |
-| DELETE | `/posts/:id` | `deletePost` | ✅ Oui |
-| POST | `/posts/:id/like` | `likePost` | ✅ Oui |
-| DELETE | `/posts/:id/like` | `unlikePost` | ✅ Oui |
-| GET | `/posts/:id/comments` | `getComments` | ✅ Oui |
-| POST | `/posts/:id/comments` | `createComment` / `createReply` | ✅ Oui |
-| DELETE | `/comments/:id` | `deleteComment` | ✅ Oui |
-| POST | `/comments/:id/like` | `likeComment` | ✅ Oui |
-| DELETE | `/comments/:id/like` | `unlikeComment` | ✅ Oui |
-| PATCH | `/comments/:id` | `editComment` | ❌ Non (back prêt) |
-| GET | `/posts?tag=` | `getPostsByTag` | ❌ Non (back prêt) |
-| GET | `/posts/liked` | `getLikedPosts` | ❌ Non (back prêt) |
-| GET | `/posts/:id/likes` | `getPostLikers` | ❌ Non (back prêt) |
-| GET | `/comments/:id/likes` | `getCommentLikers` | ❌ Non (back prêt) |
-| GET | `/tags` | `getPopularTags` | ❌ Non (back prêt) |
-| POST | `/posts/:id/report` | `reportPost` | ❌ Non (stub `TODO`) |
-
-> **Note** : `PATCH /posts/:id` retiré — les posts sont désormais **immuables** (seuls les commentaires sont éditables via `PATCH /comments/:id`).
-
-### Notifications (`lib/api/notifications.ts`)
-
-| Méthode | Endpoint | Fonction front | Intégré |
-| :--- | :--- | :--- | :---: |
-| GET | `/notifications` | `getNotifications` | ✅ Oui |
-| GET | `/notifications/unread` | `getUnreadCount` | ✅ Oui |
-| PATCH | `/notifications/:id/read` | `markNotificationRead` | ✅ Oui |
-
-### Messages privés (`lib/api/messages.ts`) — Fx17
-
-| Méthode | Endpoint | Fonction front | Intégré |
-| :--- | :--- | :--- | :---: |
-| GET | `/conversations` | `getConversations` | ❌ Non (mock) |
-| POST | `/conversations/:id/messages` | `sendMessage` | ❌ Non (mock) |
-
-### Modération / Admin (`lib/api/admin.ts`) — Fx20/Fx21
-
-| Méthode | Endpoint | Fonction front | Intégré |
-| :--- | :--- | :--- | :---: |
-| GET | `/admin/reports?status=pending` | `getReportedPosts` | ❌ Non (mock) |
-| POST | `/admin/reports/:id/dismiss` | `dismissReport` | ❌ Non (stub) |
-| POST | `/admin/reports/:id/remove` | `removeReportedPost` | ❌ Non (stub) |
-
-### Explore / Tendances (`lib/api/explore.ts`) — Fx13
-
-| Méthode | Endpoint | Fonction front | Intégré |
-| :--- | :--- | :--- | :---: |
-| GET | `/trending` | `getTrending` | ❌ Non (mock) |
-
-**Bilan : 27 endpoints intégrés ✅ · 14 non connectés ❌**
-
-## Documentation Swagger
-
-Chaque microservice expose sa doc OpenAPI via Swagger UI, accessible derrière la gateway (port 80). Slash final obligatoire.
+Chaque microservice sert sa documentation OpenAPI interactive via la gateway, sur le port 80. Gardez le slash final dans l'URL.
 
 | Service | URL |
 | :--- | :--- |
@@ -284,38 +195,12 @@ Chaque microservice expose sa doc OpenAPI via Swagger UI, accessible derrière l
 | Messages | http://localhost/api-docs/messages/ |
 | Media | http://localhost/api-docs/media/ |
 
-## IA
+</details>
 
-Assistant conversationnel basé sur un LLM local (Ollama). Trois briques :
+## Sécurité et confidentialité
 
-- **RAG** (`apps/agent/rag/`) : les documents `docs/*.txt` sont indexés
-- **Agent** (`apps/agent/agent.py`) :
-  - `AgentRuntime` — ressources **partagées** par tous les utilisateurs (connexion MCP, catalogue d'outils, client LLM). Une seule instance, sans état conversationnel.
-  - `Conversation` — historique **propre à chaque utilisateur** (10 derniers messages), avec un lock par session pour l'intégrité.
-  - Boucle ReAct : interroge le LLM et exécute les outils demandés (appels LLM/RAG sortis de l'event loop → concurrence multi-utilisateurs).
-- **Serveur MCP** (`apps/agent/mcp-server/server.py`) : expose les outils, appelés via la gateway avec le JWT de l'utilisateur (`ctx_token`, injecté par le code, masqué au LLM) :
-  - `create_post(text)` → `POST /posts` : publie un message.
-  - `get_my_briefing()` → agrège `/notifications/unread` + `/notifications` + `/posts/feed` : résume ce que l'utilisateur a manqué.
-  - `search_users(query)` → `/users?search=` : recherche d'utilisateurs.
-
-> Modèle : `qwen3:4b` par défaut (compatible tool-calling), configurable via `AGENT_MODEL` dans `.env`. Sur CPU/laptop, préférer `qwen3:1.7b`. Le raisonnement `<think>` est coupé par défaut (`OLLAMA_THINK=1` pour le réactiver) ; contexte borné via `OLLAMA_NUM_CTX`.
-
-Services IA : `agent` (FastAPI, `POST /chat` sur le port 8000) → `ollama` + `chromadb`, tous sur `wetalk-net`. Ingestion ChromaDB automatique au démarrage (`init-chromadb.sh`) si la collection `kg_b` n'existe pas.
-
-> **Auth** : `POST /api/chat` exige un JWT valide (cookie `wetalk_session` ou header Bearer). Chaque utilisateur a son propre historique, keyé sur le `sub` du token ; les sessions inactives sont évincées (TTL + LRU).
-
-```
-# Après le docker compose up --build -d
-
-# Telecharger le modele Ollama (une seule fois)
-docker compose exec ollama ollama pull qwen3:4b
-
-# REPL interactif (optionnel)
-docker compose exec -it agent python -m agent.agent
-
-# Forcer une re-ingestion apres modification des docs/*.txt
-docker compose exec agent python -m agent.rag.ingest
-
-# Hot-reload du code agent en dev
-docker compose watch
-```
+- Les endpoints protégés exigent un JWT.
+- Chaque service n'accepte que les requêtes venant des origines listées dans sa configuration CORS.
+- Chaque compte a un rôle : utilisateur, modérateur ou administrateur. Un administrateur peut créer des comptes avec n'importe quel rôle.
+- L'assistant tourne sur un modèle local, donc WeTalk n'envoie aucune conversation à un service d'IA externe.
+- Vous hébergez WeTalk vous-même, et vos données restent dans vos propres bases.
